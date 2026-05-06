@@ -1,0 +1,1274 @@
+Image result for 
+goback icon
+Web Application Security
+
+
+Outline
+1. Token based Token based 
+Authentication & Authorization 
+(JWT)
+2. Delegated Authentication using 
+OpenID Connect
+3. Next-Auth.js
+2
+
+
+Web Security Aspects
+• Authentication (Identity verification): 
+– Verify the identity of the user given the credentials 
+received
+– Making sure the user is who he/she claims to be
+3
+
+
+Web Security Aspects
+• Authorization: 
+– Determine if the user should be granted access to 
+a particular resource/functionality.
+4
+
+
+Web Security Aspects
+• Confidentiality:
+– Encrypt sensitive data to prevent unauthorized 
+access in transit or in storage
+5
+
+
+Web Security Aspects
+• Data Integrality:
+– Sign sensitive data to prevent the content from 
+being tampered (e.g., changed in transit)
+6
+
+
+Image result for 
+goback icon
+Token based Authentication 
+& Authorization
+7
+
+
+Token based Authentication & Authorization
+• After a successful authentication a JSON Web Token (JWT) is 
+issued by the server and communicated to the client
+• JWT an open standard (RFC 7519) that represents the 
+user's identity (user info & role) as a compact and signed 
+string that can be easily transmitted between the client 
+and server. 
+• JWT token is a signed json object that contains:
+– Claims (i.e., information about the user and the issuer)
+– Signature (encrypted hash for tamper proof & authenticity)
+– An expiration time
+• Client must send JWT in an HTTP authorization header or 
+in a Cookie with subsequent Web requests
+• Web API/Page validates the received token and makes 
+authorization decisions (typically based on the user’s role)
+8
+
+
+JSON Web Token (JWT)
+9
+Server’s secret
+•
+Every subsequent request to the server (either to Web API/page) must include a JWT
+• Web API/Page checks that the received JWT token is valid
+• Web API/Page uses info in the token (e.g., role) to make authorization decisions
+or Cookie
+
+
+Advantages of Token based Security
+• A primary reason for using token-based 
+authentication is that it is stateless and scalable 
+authentication mechanism
+– It is suitable for Web Pages, Web APIs, and mobile apps
+– The token is stored on the client-side (e.g., in cookie or localStorage)
+– The claims (e.g., a user profile) in a JWT encode a JSON object that 
+contains user information and role that is useful for making 
+authorization decisions 
+– JWT is a simple and widely useful security token format with 
+libraries available in most programming languages
+• Can be used for Single Sign-On:
+– Sharing the JWT between different applications
+10
+
+
+1. Login Request
+11
+POST /api/login
+HTTP/1.1 Host: api.example.com
+Content-Type: application/json
+{
+ 
+"email": "alice@example.com",
+ 
+"password": "secret123"
+}
+Server responds with a JWT
+HTTP/1.1 200 OK
+Content-Type: application/json
+{
+ 
+"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6
+IkpXVCJ9.eyJzdWIiOiJ1c2VyXzEyMyIsIm5h
+bWUiOiJBbGljZSIsInJvbGUiOiJhZG1pbiIsIm
+V4cCI6MTcxMzQ2MDM4OX0.SflKxwRJSMe
+KKF2QT4fwpMeJf36POk6yJV_adQssw5c”
+}
+The client sends credentials:
+Client Side
+Server Side
+
+
+2. Authenticated Request
+12
+GET /api/users/me
+HTTP/1.1 Host: api.example.com
+Authorization: Bearer 
+eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+Content-Type: application/json
+Server verifies the token and 
+responds:
+HTTP/1.1 200 OK
+Content-Type: application/json
+{
+ 
+"id": "user_123",
+ 
+"name": "Alice",
+ 
+"role": "admin"
+}
+Client includes the token in 
+the Authorization header on 
+every subsequent request:
+Server Side
+Client Side
+
+
+13
+Payload
+JWT 
+Structure
+
+
+Hashing - Basic Idea
+14
+HS256 is a hashing function that takes a variable size input (e.g., user 
+object as JSON text) and produces a signature (a fixed size 
+pseudorandom string)
+HS256 
+Hash Function
+
+
+How JWT Signature is verified?
+•
+HMAC-SHA256 is often used for 
+signing JWT to ensure its integrity
+–
+HMAC: hash-based message 
+authentication code
+•
+It takes the user object + a secret 
+key as input and generates a 
+Signature
+•
+The Signature is appended to the 
+JWT
+•
+The Signature provides message 
+integrity: Any manipulation of the 
+JWT will be detected by the receiver
+15
+An attacker who alters the id_token will be 
+unable to alter the associated signature 
+without knowledge of the secret key
+
+
+How Message Integrity Works
+• When the server receives a JWT, it re-runs the same 
+HMAC-SHA256:
+– HMAC-SHA256(received header + payload, secret_key)
+• Does it match the received signature?
+–
+ YES → token is untampered, trust it
+–
+ NO → token was modified, reject it
+• What happens if someone tampers with the 
+payload?
+– Original payload: { "role": "user" } → signature: abc123
+– Tampered payload: { "role": "admin" } → signature: 
+xyz999
+16
+
+
+Key Properties of HMAC-SHA256
+17
+Deterministic
+Same inputs always produce 
+the same signature
+One-way
+You can't reverse the 
+signature to get the secret 
+key
+Sensitive
+Changing even 1 character 
+completely changes the 
+output
+Secret-dependent
+Without the secret key, you 
+can't produce a valid 
+signature
+
+
+Sign and Verify JWT
+• jsonwebtoken library can be used to Sign and Verify JWT
+18
+import jwt from "jsonwebtoken"
+export function signJwt(user, expiresIn = "1d") {
+ // expiresIn is a string like "1h", "10h", "7d"
+ const secretKey = process.env.JWT_SECRET_KEY
+ const idToken = jwt.sign(user, secretKey, { expiresIn })
+ return idToken
+}
+export function verifyJwt(idToken) {
+ try {
+  const secretKey = process.env.JWT_SECRET_KEY
+  const user = jwt.verify(idToken, secretKey)
+  return user
+ } catch (error) {
+  console.log(error)
+  return null
+ }
+}
+
+
+Example – Validating the JWT to ensure is authentic then checking that 
+the user role is Admin before allow the user the get the list of users
+19
+import { getUsers } from "./users-repo"
+import { verifyJwt } from "@/app/lib/jwt"
+export async function GET(request) {
+ const idToken = request.headers.get("authorization")
+ if (!idToken) {
+  return Response.json(
+   { error: "
+ Unauthorized - id token is missing" },
+   { status: 401 })
+ }
+ const user = verifyJwt(idToken)
+ if (!user) {
+  return Response.json(
+   { error: "
+ Unauthorized - id token is invalid. },
+      { status: 401 })
+ }
+ if (!user.role || user.role.toLowerCase() !== "admin") {
+  return Response.json(
+   { error: `
+ Forbidden - Role should be Admin. Désolé ${user.name}!` },
+   { status: 403 })
+ }
+ const users = await getUsers()
+ return Response.json(users)
+}
+
+
+HTTP Status Code to Return in case failed 
+Authentication / Authorization
+• 401 Unauthorized
+- Should be returned in case of failed authentication
+- An access token is missing, expired, or invalid
+• 403 Forbidden
+- Should be returned in case of failed authorization
+- The user is authenticated (has a valid access token) 
+but NOT authorized (i.e., does not have the permission 
+or role) to perform the requested action
+20
+
+
+JWT for Web Pages
+• For Web pages the JWT in returns to the client as a 
+browser Cookie
+o A cookie is a name-value pair data sent by the server to the browser 
+o It is automatically sent back to the server with subsequent requests
+o Only sent back to the same domain that set the cookie
+o Cookies are often used to remember information about the user such 
+as JWT tokens or user preferences (e.g., preferred language and color 
+theme)
+• Read/write cookies using Next.js
+21
+import { cookies } from "next/headers"
+// Get id_token cookie
+const idToken = cookies().get("id_token")?.value
+// Save id_token in a cookie
+cookies().set("id_token", user.id_token)
+
+
+Example of sending id_token cookie after successful login
+• onSubmitHandler server action sends an  id_token cookie after 
+successful login. The cookie is set the expire after 1 week
+22
+ async function onSubmitHandler(formData) {
+  "use server"
+  const { email, password } = Object.fromEntries(formData.entries())
+  try {
+   const user = await login(email, password)
+   // Save id_token in a cookie
+   const maxAge = 60 * 60 * 24 * 7 // 1 week
+  
+cookies().set("id_token", user.id_token, { path: "/", maxAge })
+   redirect("/")
+  } catch (error) {
+   errorMsg = error.message
+   revalidatePath("/auth/login")
+  }
+ }
+
+
+Example of getting id_token from the 
+incoming cookie and validating it
+• The PostsPage gets the id_token from the incoming 
+cookie and validating it before allowing the user to 
+access their posts
+23
+export default async function PostsPage() {
+ // Get id_token cookie
+ const idToken = cookies().get("id_token")?.value
+ console.log("UserPosts - id_token:", idToken)
+ if (!idToken) {
+  return <p>
+ Unauthorized - id token is missing</p>
+ }
+ const user = verifyJwt(idToken)
+ if (!user) {
+  return <p>
+ Unauthorized - id token is invalid</p>
+  }
+ const posts = await getPostsByAuthor(user.id)
+...
+
+
+Verifying id_token cookie in middleware.js
+• Example of using middleware.js to redirect 
+the user to the login page if they try to access 
+/posts without a valid id_token token
+24
+export function middleware(req) {
+ const idToken = req.cookies.get("id_token")?.value
+ if (!idToken) {
+ return Response.redirect("http://localhost:3000/auth/login")
+ }
+}
+//This redirect rule only apply requests for /posts/:path*
+// so /posts/123, /posts/my-article, etc. are all protected. 
+Routes outside of /posts are completely unaffected.
+export const config = {
+ matcher: ["/posts/:path*"],
+}
+
+
+Image result for 
+goback icon
+Delegated Authentication
+
+
+Authentication is hard
+• Trying to write your own login system is difficult:
+- Need to save passwords securely
+- Provide recovery of forgotten passwords
+- Make sure users set a good password
+- Detect logins from suspecious locations or new 
+devices
+- etc.
+• Luckily, you don't have to build your own 
+authentication!
+• You can use OpenID Connect to delegate login to an 
+Authentication Provider and get the user’s profile
+26
+
+
+OpenID Connect 
+• OpenID Connect is a standard for user authentication
+- For users:
+-
+It allows a user to log into a website like AirBnB via some 
+other service, like Google or Facebook
+- For developers:
+-
+It lets developers authenticate a user without having to 
+implement log in
+- Example: 
+27
+
+
+OpenID Connect Authentication Flow (simplified)
+28
+• User starts the flow by visiting the App
+• App sends an authentication request via 
+browser redirect to the Authentication endpoint
+• User authenticates and consents to App to 
+access user’s identity
+• User Profile is returned to App via browser 
+redirect
+
+
+Image result for 
+goback icon
+29
+
+
+What is an Auth Provider?
+• Instead of building your own login system, you 
+let a third-party (GitHub, Google, etc.) handle 
+authentication. The user logs in with their 
+existing account.
+• Example Scenario
+1. User clicks "Login with GitHub" 
+2. Redirected to GitHub login page 
+3. GitHub verifies the user 
+4. GitHub sends back user info to your app
+5.  NextAuth creates a session 
+30
+
+
+NextAuth.js
+• NextAuth.js is a flexible, easy to use and open-
+source authentication library for Next.js. It 
+supports
+– Traditional email/password authentication
+– Multiple identity providers such as Facebook, 
+Google, Twitter, Github
+– Supports passwordless sign in
+• Can be install using
+npm install next-auth
+31
+
+
+NextAuth.js Programming Steps
+1. Create [...nextauth] subfolder under 
+app\api\auth
+2. Configure the Authentication Providers to be used 
+such as GitHub, Google:
+–
+E.g., configure the Github provider with the clientId and the secret
+–
+Get them from https://github.com/settings/applications/new 
+–
+Enter them in the .env file in the project root folder
+32
+import NextAuth from "next-auth/next";
+import GithubProvider from "next-auth/providers/github";
+const handler = NextAuth({
+ providers: [
+  GithubProvider({
+   clientId: process.env.GITHUB_ID,
+   clientSecret: process.env.GITHUB_SECRET,
+  }),
+ ]});
+// After configuring the next-auth handler, export it as
+// GET and POST handlers for the /api/auth/[...nextauth] route
+export { handler as GET, handler as POST };
+
+
+Auth Web API
+• Well, the magic has happened already. If we 
+navigate to  http://localhost:3000/api/auth/signin 
+you should see this
+33
+
+
+Create and Configure OAuth Client 
+• Add/Update GitHub OAuth 
+Client 
+https://github.com/settings/
+developers
+• Add/Update Google OAuth 
+Client
+https://console.developers.google
+.com/apis/credentials 
+• Other Auth Providers 
+provide similar UI to add and 
+configure an OAuth Client 
+(more info)
+34
+
+
+Why .env file?
+# .env
+GITHUB_CLIENT_ID=abc123
+GITHUB_CLIENT_SECRET=xyz789
+NEXTAUTH_SECRET=your_random_secret
+NEXTAUTH_URL=http://localhost:3000
+• You never hardcode secrets in your code:
+•
+ Never do this 
+– clientSecret: "xyz789" 
+•
+ Always do this 
+– clientSecret: 
+process.env.GITHUB_CLIENT_SECRET
+• If you push your code to GitHub with hardcoded 
+secrets, anyone can see and misuse them.
+35
+
+
+NextAuth.js client-side API 
+• NextAuth.js has a client-side API to get 
+the session data that contains the user 
+info returned by the Auth Providers 
+upon successful login
+• NextAuth.js provides the 
+useSession() React Hook, which can 
+be used to check the user login status 
+and return the user’s details
+• signIn and signOut functions can be 
+used to perform the login and logout 
+features in our app
+36
+
+
+"use client"
+import { useSession, signIn, signOut } from "next-auth/react"
+export default function Navbar() {
+ 
+const { data:session, status } = useSession() // still loading
+ 
+if (status === "loading")
+ 
+ 
+return <p>Loading...</p> // user is NOT logged in
+ 
+if (!session) {
+ 
+ 
+return (
+ 
+ 
+ 
+<div>
+ 
+ 
+ 
+ 
+<p>You are not logged in</p>
+ 
+ 
+ 
+ 
+<button onClick={() => signIn("github")}>
+ 
+ 
+ 
+ 
+ 
+Login withGitHub
+ 
+ 
+ 
+ 
+</button>
+ 
+ 
+ 
+</div> )
+ 
+}
+ 
+// user IS logged in
+ 
+return (
+ 
+ 
+<div>
+ 
+ 
+ 
+<p>Welcome, {session.user.name}!</p>
+ 
+ 
+ 
+<p>Email:{session.user.email}</p>
+ 
+ 
+ 
+<button onClick={() => signOut()}>
+ 
+ 
+ 
+ 
+Logout
+ 
+ 
+ 
+</button>
+ 
+ 
+</div>
+ 
+)
+}
+37
+
+
+getServerSession
+• getServerSession can be used to access the 
+user info on the server-side
+– returns an object (containing the user info) if a session 
+is valid and null if a session is invalid or has expired
+38
+import { getServerSession } from "next-auth/next"
+import { authOptions } from "@/app/api/auth/[...nextauth]/route"
+export default async function UserPosts() {
+ const session = await getServerSession(authOptions)
+ console.log("getServerSession:", session)
+ let posts = []
+ if (session) {
+  const authorId = parseInt(session.user.id)
+  posts = await getPostsByAuthor(authorId)
+ }
+...
+
+
+Protecting app paths
+– Visiting /posts or nested routes (e.g., sub pages like 
+/posts/123) will require authentication. If a user is not 
+logged in the app will  redirect them to the sign-in page
+39
+export { default } from "next-auth/middleware"
+export const config = {
+ matcher: ["/posts/:path*"],
+}
+• You can protect Web API / Pages via specifying 
+the protected paths in middleware.js file 
+placed at the app root folder
+– export a config object with a matcher to specify 
+the paths to secure
+
+
+Summary
+• JWT is easy to create, transmit and validate to 
+protect Web resources in a scalable way
+• Use OpenID Connect for Delegated Authentication:
+– Delegate login to an Identity Provider and get the 
+user’s profile
+• Next-Auth library makes implementing 
+delegated authentication easier
+40
+
+
+Resources
+• Next-Auth Getting Started
+https://next-auth.js.org/getting-started/example 
+• JWT Handbook
+https://auth0.com/resources/ebooks/jwt-handbook  
+• Authentication Survival Guide
+https://auth0.com/resources/ebooks/authentication-survival-guide  
+• Good resource to learn about JWT
+https://jwt.io/
+• What is OpenID Connect?
+https://www.youtube.com/watch?v=CHczpasUEIc 
+41
+
+
+Callbacks
+42
+
+
+OpenID Connect Authentication Flow
+43
+
+
+Authenticating using OpenID Connect 
+• User starts the flow by visiting the App
+• Client sends an authentication request via 
+browser redirect to the Authentication 
+endpoint
+• User authenticates and consents to Client to 
+access user’s identity
+• User Profile is returned to Client via browser 
+redirect
+44
+
+
+Authorization Request
+• Ask the user to login via browser redirect to the 
+Authentication Endpoint
+https://accounts.google.com/o/oauth2/auth 
+45
+•
+This will return an Id Token (has basic user info) and Access Token to the 
+client to allow it to request further user’s profile data from the UserInfo 
+Endpoint
+
+
+Scopes for Identify Claim Requests
+• Scopes = what user info you can request 
+access for?
+• Standard scopes:
+openid – JWT representing logged-in user
+profile – Profile info
+email – Email address & verification status
+address – Postal address
+phone – Phone number & verification status
+46
+https://openid.net/specs/openid-connect-core-1_0.html#StandardClaims
+
+
+{
+sub: "103784165006699511511",
+iss: "accounts.google.com"
+email: "drerradi@gmail.com",
+email_verified: true,
+family_name: "Erradi".
+given_name: "Abdelkarim",
+iat: 1555967854,
+exp: 1555971454,
+picture: "https://lh4.googleusercontent.com/K6npstA/s96-c/photo.jpg"
+}
+ID Token
+• JWT representing logged-in 
+user
+• Contains standard claims:
+sub - User Identifier 
+iss - Issuer
+iat - Time token was issued
+exp - Expiration time
+…
+47
+Example ID Token 
+from Google
+
+
+Calling the UserInfo Endpoint
+• Get the user’s profile from the UserInfo Endpoint
+48
+Send the access token received 
+after the authentication.
+Add it to the Authorization 
+header.
+
+
+https://chrome.google.com/we
+bstore/detail/jwt-analyzer-
+inspector/henclmbnehmcpbjgi
+paajbggekefngob 
+JWT Inspector is a 
+chrome extension 
+that lets you decode 
+and inspect JWT in 
+requests, and local 
+storage
+49
+
+
+OpenID Connect APIs
+• Companies like Google, Facebook, Twitter, and 
+GitHub offer OpenID Connect APIs:
+-
+Google Sign-in API
+-
+Facebook Login API
+-
+Twitter Login API
+-
+GitHub Apps/Integrations
+- OpenID Connect is standardized, but the API that these 
+services provide are slightly different
+- You must read the documentation to understand how to 
+connect via their API
+• After the user logins, you will get the user profile 
+such name, email, etc.
+50
+
+
+Register your App before using Google 
+OpenID Connect 
+These steps are very similar for other services such as Twitter and Microsoft
+51
+• To use Google OpenID Connect first create a project @ 
+https://console.developers.google.com/apis
+• Create OAuth clientId and clientSecret @
+https://console.developers.google.com/apis/credentials/oauthclient
+
+
+<GoogleLogin
+  clientId={googleClientId}
+  onSuccess={handleGoogleResponse}
+/>
+React GoogleLogin Parameters
+52
+Scope = what user info the client 
+needs access to?
+Need to register and get client_id from  
+https://console.developers.google.com/apis/cred
+entials 
+After login, it returns:
+• id_token: jwt of the authentication user
+• Access_token: access-token to be able to 
+access the UserInfo endpoint 
+Default scope:
+profile email openid
+
+
+Image result for 
+goback icon
+Authorization 
+for Next.js & React
+53
+
+
+Node.js Middleware to Check Authorization
+• Use route middleware function to check if the user is 
+authenticated and authorized before handling their request
+54
+router.get('/users', isAuthenticated, async function (req, res) {
+    if (req.user.role == 'Admin') {
+        const users = await userRepository.getUsers();
+        res.json(users);
+    } else {
+        res.status(403).json({ error: "Access denied" });
+    }
+});
+isAuthenticated(req, res, next) {
+    let id_token = req.headers.authorization;
+    console.log("received id_token: ", id_token);
+    if (!id_token) {
+        res.status(401).json({error: "Unauthorized. Missing JWT Token"});
+        return;
+    }
+    try {
+            id_token = id_token.split(" ")[1];
+            //Decode and verify jwt token using the secret key
+            const decodedToken = jwt.verify(id_token, keys.jwt.secret);
+            //Assign the decoded token to the request to make the user details
+            //available to the request handler
+            req.user = decodedToken;
+            console.log("decodedToken: ", decodedToken);
+            next();
+    } catch (e) {
+        res.status(403).json({error: "Forbidden. Invalid JWT Token"});
+    }
+}
+
+
+React Protected Routes
+• For protected React routes, we need to use a 
+Custom Route function to check if the user 
+(1) is authenticated 
+(2) is authorized to access a particular route based 
+on the user’s role
+• See ProtectedRoute.js and App.js example
+55
+
+
+UserInfo Claims
+•
+sub
+•
+name
+•
+given_name
+•
+family_name
+•
+middle_name
+•
+nickname
+•
+preferred_username
+•
+profile
+•
+picture
+•
+website
+•
+gender
+•
+birthdate
+•
+locale
+•
+zoneinfo
+•
+updated_at
+•
+email
+•
+email_verified
+•
+phone_number
+•
+phone_number_verified
+•
+address
+56
+
+
+Register your App 
+before using OAuth 
+with Google API
+The steps are very similar for other services such as Twitter and Microsoft
+57
+• To access google API first register and create a project @ 
+https://console.developers.google.com/apis
+• Create OAuth clientId and clientSecret @
+https://console.developers.google.com/apis/credentials/oauthclient
+• Before accessing any API (e.g., Google People API) you must 
+enable it on your Google project e.g., 
+https://console.developers.google.com/apis/library
+
+
+Authentication Parameters
+58
+Scope = what user info the 
+client needs access to?
+Need to register and get client_id from  
+https://console.developers.google.com/apis/credentials 
+What is the desired response type to get 
+from the Authentication EndPoint?
+• id_token: jwt of the authentication user
+• token: access-token to be able to access 
+the UserInfo endpoint 
+Redirect_udrl = callback address google will use 
+to deliver to access_token and id_token
+
+
+OAuth 2.0 Authorization Flow
+59
+
+
+OAuth 2.0 terminology
+• Protected resource
+–
+Data to be protected by OAuth
+• Resource owner = User
+–
+User granting access to protected resource
+• Resource server
+–
+Server hosting protected resources accessible by access tokens
+• Client = App
+–
+Application accessing protected resources based on resource owner authorization
+• Authorization server
+–
+Server issuing acccess tokens to client based on authenticated resource owner and its authorization
+• Tokens
+–
+Used instead of user credentials to access protected resources
+60
+
+
+Hash-based Message Authentication Code (HMAC)
+•
+HMAC-SHA256 is often used for signing JWT
+•
+HMAC-SHA256 is a cryptographic hash function that uses SHA256 hashing and a secret  key to 
+generate a MAC (i.e., JWT signature)
+•
+The MAC is appended to the message sent
+•
+MAC provides message integrity: Any manipulations of a message during transit will be detected by 
+the receiver
+(An attacker who alters the message will be unable to alter the associated MAC value without knowledge of the secret 
+key)
+61
+
+
+Session based security
+• The App implements its own authentication and 
+the server maintains a session for each user.
+62
+
+
+Session based security
+• Server creates a session object for each client at start of the session
+– Each session has a unique Session ID 
+– can store data associated with session ID (e.g., user object)
+– can look up data associated with session ID
+•
+Server Passes the session ID as a cookie to client as part of the response 
+•
+Client Stores the Session ID as a cookie 
+•
+Client Passes the Session ID back to server with subsequent requests
+•
+But NOT scalable as it is
+stateful
+63
+Client
+Server Memory
+1. initial request
+2. response including 
+session ID
+further subsequent 
+requests auto include 
+session ID cookie
+session ID 
+(stored as 
+cookie)
+session ID
+Client data
+session ID
+Client data
+session ID
+Client data
+session ID
+Client data
+session ID
+Client data
+Node.js
+express-
+session 
+package
+Create session /
+Lookup by 
+session ID
+Get/Set client data 
+associated with session
+
+
+64
+Securing Web API
+• Every request to a Web API must include a security 
+token that the Web API can easily verify and use for 
+making authorization decisions
+
+
+Web API Security Programming Model
+A Web API gets a request that includes a JWT 
+token
+Web API checks that the JWT token is valid
+Token contains the roles/scopes that the user is 
+authorized to access
+Web API uses info in the token to make an access 
+control decision
+JSON Web Token (JWT) is a widely used token 
+format
+65
+
+
+How JWT Works
+66
+
+
+OAuth 2.0 Authorization Code Flow 
+67
+
+
+Exchange code for an access token
+POST www.googleapis.com/oauth2/v4/token
+Content-Type: application/x-www-form-urlencoded
+code=oMsCeLvIaQm6bTrgtp7& 
+client_id=abc123& 
+client_secret=secret123& 
+grant_type=authorization_code
+68
+
+
+Authorization server returns an access 
+token
+{
+"access_token": "fFAGRNJru1FTz70BzhT3Zg", 
+"expires_in": 3920,
+"token_type": "Bearer",
+}
+69
+
+
+Role-based Access Control 
+(RBAC)
+70
+
+
+Role-Based Access Control
+• Role-based-access-control (RBAC) is a access control approach 
+defined around roles and privileges. 
+• The components of RBAC such as role-permissions, user-role 
+and role-role relationships make it simple to perform user 
+assignments. 
+• The permissions to perform certain operations are assigned to 
+specific roles. 
+• Members are assigned particular roles, and through those role 
+assignments acquire the permissions needed to perform 
+particular system functions.
+71
+
+
+RBAC Relations
+•
+PA⊆ P × R and is a many to many permission to role 
+assignment relation.
+•
+SA ⊆ S × R and is a many to many subject to role 
+assignment relation.
+•
+RH ⊆ R ×  R  and a many to many role to role  relation.
+72
+
+
+RBAC Example
+Login ID
+Role
+ahmed001
+manager
+fatma999
+writer
+aisha888
+writer
+mohamed7
+guest
+fatma999
+********
+73
+
+
+RBAC defined in JS
+let roles = {
+manager: {
+can: ['publish'],
+ 
+        inherits: ['writer'] 
+},
+ 
+    writer: { 
+ 
+        can: ['write', { 
+name: 'edit’ ,
+when: (params}=> {
+return params.user.id ===params.post.owner;
+}
+}],
+ 
+      inherits: ['guest'] 
+},
+ 
+    guest: { 
+ 
+        can: ['read'] 
+}
+}
+74
+
+
+Encryption and Decryption in Node.js
+•
+The crypto module provides a way of handling encrypted data
+•
+The following code encrypts the text ‘abc’
+var crypto = require('crypto');
+var mykey = crypto.createCipher('aes-128-cbc', 'mypassword');
+var mystr = mykey.update('abc', 'utf8', 'hex')
+mystr += mykey.update.final('hex');
+console.log(mystr); //34feb914c099df25794bf9ccb85bea72
+•
+The following code decrypts the code into ‘abc’
+var crypto = require('crypto');
+var mykey = crypto.createDecipher('aes-128-cbc', 'mypassword');
+var mystr = mykey.update('34feb914c099df25794bf9ccb85bea72', 'hex', 'utf8')
+mystr += mykey.update.final('utf8');
+console.log(mystr); //abc
+75
+
+
+OAuth2: The Players
+76
+
+
+Some OpenId Connect Required Fields
+Field
+Description
+jti
+Unique id of the token
+iss
+Who issues the token 
+iat
+Time when the token was issued
+nbf
+Time when the token is valid from 
+exp
+Time when the token expires
+sub
+Unique id of the user that the token represents
+aud
+List of systems that can use the token 
+scope
+List of permissions to carry in the tokens
+
+
+Client Credentials
+
+
+79
+
+
+The ID token (JWT)
+(Header)
+{
+"iss": "https://accounts.google.com", 
+"sub": "abbas@gmail.com",
+"name": "Abbas Ibn Firnas",
+"aud": "s6BhdRkqt3", 
+"exp": 1311281970,
+"iat": 1311280970,
+"auth_time": 1311280969,
+}
+(Signature)
+80
+
+
+OpenID Connect Standard
+81
+
+
+Standard Optional Fields of a JWT Token
+Field
+Description
+jti
+Unique id of the token
+iss
+Who issues the token 
+iat
+Time when the token was issued
+nbf
+Time when the token is valid from 
+exp
+Time when the token expires
+sub
+Unique id of the user that the token represents
+aud
+List of systems that can use the token 
+82
+
+
+OAuth 2.0 and OpenID Connect
+• OpenID Connect is 
+for authentication
+• OAuth 2.0 is for 
+authorization
+83
+
+
+OAuth2 and OpenID Connect Use cases 
+Authentication using OpenID Connect
+▪Simple login
+▪Single sign-on across sites
+▪Mobile app login
+Authorization using OAuth 2.0
+▪Delegated authorization
+
+
+85
+Auth
+access_token
+YOUR APP
+UserInfo 
+endpoint
+id_token
+access_token
+Authorization
+Server
+
+
